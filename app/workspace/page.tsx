@@ -11,7 +11,7 @@ import { useToast } from "@/hooks/use-toast"
 import ProcessorIcon from "@/components/icons/proccesor"
 
 interface CodeSnippet {
-  _id: string
+  id: string
   title: string
   language: string
   code: string
@@ -38,12 +38,7 @@ export default function WorkspacePage() {
 
   const fetchSnippets = async () => {
     try {
-      const token = await getAccessToken()
-      const response = await fetch("/api/snippets", {
-        headers: {
-          Authorization: `Bearer ${token}`,
-        },
-      })
+      const response = await fetch("/api/snippets")
 
       const data = await response.json()
 
@@ -69,12 +64,8 @@ export default function WorkspacePage() {
     if (!confirm("Are you sure you want to delete this snippet?")) return
 
     try {
-      const token = await getAccessToken()
       const response = await fetch(`/api/snippets/${id}`, {
         method: "DELETE",
-        headers: {
-          Authorization: `Bearer ${token}`,
-        },
       })
 
       if (!response.ok) throw new Error("Failed to delete snippet")
@@ -84,7 +75,7 @@ export default function WorkspacePage() {
         description: "Snippet deleted successfully",
       })
 
-      setSnippets(snippets.filter((s) => s._id !== id))
+      setSnippets(snippets.filter((s) => s.id !== id))
     } catch (error) {
       toast({
         title: "Error",
@@ -149,7 +140,7 @@ export default function WorkspacePage() {
           </Card>
         ) : (
           snippets.map((snippet) => (
-            <Card key={snippet._id} className="ring-2 ring-pop hover:ring-primary transition-all">
+            <Card key={snippet.id} className="ring-2 ring-pop hover:ring-primary transition-all">
               <CardHeader>
                 <CardTitle className="flex items-center gap-2.5 text-sm font-medium">
                   <Bullet />
@@ -175,14 +166,14 @@ export default function WorkspacePage() {
 
                 <div className="flex gap-2">
                   <button
-                    onClick={() => router.push(`/code-editor?snippet=${snippet._id}`)}
+                    onClick={() => router.push(`/code-editor?snippet=${snippet.id}`)}
                     className="flex-1 flex items-center justify-center gap-2 px-3 py-2 text-sm bg-primary text-primary-foreground rounded hover:opacity-90 transition-all"
                   >
                     <Edit className="w-4 h-4" />
                     Open
                   </button>
                   <button
-                    onClick={() => deleteSnippet(snippet._id)}
+                    onClick={() => deleteSnippet(snippet.id)}
                     className="flex items-center justify-center px-3 py-2 text-sm bg-destructive text-destructive-foreground rounded hover:opacity-90 transition-all"
                   >
                     <Trash2 className="w-4 h-4" />

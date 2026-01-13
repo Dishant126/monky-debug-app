@@ -5,6 +5,7 @@ import BracketsIcon from "@/components/icons/brackets"
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card"
 import { Bullet } from "@/components/ui/bullet"
 import { useState, useEffect } from "react"
+import { useAuth } from "@/lib/auth-context"
 import { LanguageSelector } from "@/components/codetutor/language-selector"
 import { OutputPanelTabs } from "@/components/codetutor/output-panel-tabs"
 import { DebuggerView } from "@/components/codetutor/debugger-view"
@@ -132,25 +133,102 @@ export default function CodeEditorPage() {
   const [isAnalyzing, setIsAnalyzing] = useState(false)
 
   const [cursorPosition, setCursorPosition] = useState<{ line: number; column: number } | null>(null)
+  const { user } = useAuth()
+  const [currentSnippetId, setCurrentSnippetId] = useState<string | null>(null)
+  const [lastSavedCode, setLastSavedCode] = useState<string>("")
 
   useEffect(() => {
-    const savedCode = localStorage.getItem(`code-editor-${language}`)
-    if (savedCode) {
-      setCode(savedCode)
-    } else {
-      setCode(DEFAULT_CODE[language] || "")
+    const loadCode = async () => {
+      const urlParams = new URLSearchParams(window.location.search)
+      const snippetId = urlParams.get('snippet')
+
+      if (snippetId && user) {
+        try {
+          const response = await fetch(`/api/snippets/${snippetId}`)
+          if (response.ok) {
+            const snippet = await response.json()
+            setCode(snippet.code)
+            setLanguage(snippet.language)
+            setCurrentSnippetId(snippetId)
+            setLastSavedCode(snippet.code)
+            return
+          }
+        } catch (error) {
+          console.error('Failed to load snippet:', error)
+        }
+      }
+
+      // Fallback to localStorage or default
+      const savedCode = localStorage.getItem(`code-editor-${language}`)
+      if (savedCode) {
+        setCode(savedCode)
+        setLastSavedCode(savedCode)
+      } else {
+        setCode(DEFAULT_CODE[language] || "")
+        setLastSavedCode(DEFAULT_CODE[language] || "")
+      }
+      setCurrentSnippetId(null)
     }
-  }, [language])
+
+    loadCode()
+  }, [language, user])
 
   useEffect(() => {
     const timer = setInterval(() => {
-      if (code) {
-        localStorage.setItem(`code-editor-${language}`, code)
+      if (code && user && code.trim() && code !== lastSavedCode) {
+        console.log('Auto-saving code:', { codeLength: code.length, lastSavedCodeLength: lastSavedCode.length, currentSnippetId })
+        // Auto-save to DB
+        const autoSave = async () => {
+          try {
+            if (currentSnippetId) {
+              // Update existing snippet
+              console.log('Updating existing snippet:', currentSnippetId)
+              const response = await fetch(`/api/snippets/${currentSnippetId}`, {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ code }),
+              })
+              if (response.ok) {
+                setLastSavedCode(code)
+                console.log('Snippet updated successfully')
+              } else {
+                console.error('Failed to update snippet:', response.status)
+              }
+            } else {
+              // Create new snippet
+              console.log('Creating new snippet')
+              const response = await fetch('/api/snippets', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                  title: `${language} Snippet - ${new Date().toLocaleDateString()}`,
+                  code,
+                  language,
+                }),
+              })
+              if (response.ok) {
+                const newSnippet = await response.json()
+                console.log('New snippet created:', newSnippet)
+                setCurrentSnippetId(newSnippet.id)
+                setLastSavedCode(code)
+                toast({
+                  title: "Auto-saved",
+                  description: "Code snippet saved to workspace",
+                })
+              } else {
+                console.error('Failed to create snippet:', response.status, await response.text())
+              }
+            }
+          } catch (error) {
+            console.error('Auto-save failed:', error)
+          }
+        }
+        autoSave()
       }
     }, 5000)
 
     return () => clearInterval(timer)
-  }, [code, language])
+  }, [code, language, user, currentSnippetId, lastSavedCode, toast])
 
   useEffect(() => {
     if (!geminiHintsEnabled || !code.trim()) {

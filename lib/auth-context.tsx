@@ -6,7 +6,6 @@ import { useRouter } from "next/navigation"
 
 interface User {
   id: string
-  auth0Id: string
   name: string
   email: string
   avatar?: string
@@ -18,13 +17,12 @@ interface AuthContextType {
   user: User | null
   login: (email: string, password: string) => Promise<{ success: boolean; error?: string }>
   signup: (name: string, email: string, password: string) => Promise<{ success: boolean; error?: string }>
-  logout: () => void
+  logout: () => Promise<void>
   updateProfile: (updates: Partial<User>) => Promise<{ success: boolean; error?: string }>
   changePassword: (currentPassword: string, newPassword: string) => Promise<{ success: boolean; error?: string }>
   deleteAccount: (password: string) => Promise<{ success: boolean; error?: string }>
   isLoading: boolean
   getAccessToken: () => Promise<string>
-  loginWithAuth0: () => Promise<void>
 }
 
 const AuthContext = createContext<AuthContextType | null>(null)
@@ -55,23 +53,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setIsLoading(false)
   }, [])
 
-  const loginWithAuth0 = async () => {
-    try {
-      const domain = process.env.NEXT_PUBLIC_AUTH0_DOMAIN
-      const clientId = process.env.NEXT_PUBLIC_AUTH0_CLIENT_ID
-      const redirectUri = `${window.location.origin}/callback`
-
-      window.location.href =
-        `https://${domain}/authorize?` +
-        `response_type=code&` +
-        `client_id=${clientId}&` +
-        `redirect_uri=${redirectUri}&` +
-        `scope=openid profile email`
-    } catch (error) {
-      console.error("Auth0 login error:", error)
-    }
-  }
-
   const getAccessToken = async (): Promise<string> => {
     if (accessToken) {
       return accessToken
@@ -81,26 +62,22 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const login = async (email: string, password: string) => {
     try {
-      // Get users from localStorage
-      const usersData = localStorage.getItem("users")
-      const users = usersData ? JSON.parse(usersData) : []
+      const response = await fetch('/api/auth/login', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ email, password }),
+      })
 
-      // Find user
-      const foundUser = users.find((u: any) => u.email === email && u.password === password)
+      const data = await response.json()
 
-      if (!foundUser) {
-        return { success: false, error: "Invalid email or password" }
+      if (!response.ok) {
+        return { success: false, error: data.error || 'Login failed' }
       }
 
-      // Remove password from user object
-      const { password: _, ...userWithoutPassword } = foundUser
-
-      setUser(userWithoutPassword)
-      localStorage.setItem("auth_user", JSON.stringify(userWithoutPassword))
-
-      const mockToken = btoa(`${email}:${Date.now()}`)
-      setAccessToken(mockToken)
-      localStorage.setItem("auth_token", mockToken)
+      setUser(data.user)
+      setAccessToken(data.token)
 
       return { success: true }
     } catch (error) {
@@ -110,37 +87,22 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const signup = async (name: string, email: string, password: string) => {
     try {
-      // Get existing users
-      const usersData = localStorage.getItem("users")
-      const users = usersData ? JSON.parse(usersData) : []
+      const response = await fetch('/api/auth/register', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ name, email, password }),
+      })
 
-      // Check if user already exists
-      if (users.some((u: any) => u.email === email)) {
-        return { success: false, error: "Email already registered" }
+      const data = await response.json()
+
+      if (!response.ok) {
+        return { success: false, error: data.error || 'Registration failed' }
       }
 
-      const newUser = {
-        id: Math.random().toString(36).substr(2, 9),
-        auth0Id: `local-${Math.random().toString(36).substr(2, 9)}`,
-        name,
-        email,
-        password,
-        avatar: "/professional-developer-avatar-blue.jpg",
-        bio: "",
-        createdAt: new Date().toISOString(),
-      }
-
-      users.push(newUser)
-      localStorage.setItem("users", JSON.stringify(users))
-
-      // Remove password and set as current user
-      const { password: _, ...userWithoutPassword } = newUser
-      setUser(userWithoutPassword)
-      localStorage.setItem("auth_user", JSON.stringify(userWithoutPassword))
-
-      const mockToken = btoa(`${email}:${Date.now()}`)
-      setAccessToken(mockToken)
-      localStorage.setItem("auth_token", mockToken)
+      setUser(data.user)
+      setAccessToken(data.token)
 
       return { success: true }
     } catch (error) {
@@ -148,11 +110,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   }
 
-  const logout = () => {
+  const logout = async () => {
+    try {
+      await fetch('/api/auth/logout', {
+        method: 'POST',
+      })
+    } catch (error) {
+      console.error('Logout error:', error)
+    }
+
     setUser(null)
     setAccessToken(null)
-    localStorage.removeItem("auth_user")
-    localStorage.removeItem("auth_token")
     router.push("/login")
   }
 
@@ -249,7 +217,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         deleteAccount,
         isLoading,
         getAccessToken,
-        loginWithAuth0,
       }}
     >
       {children}
