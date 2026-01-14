@@ -41,16 +41,24 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [accessToken, setAccessToken] = useState<string | null>(null)
   const router = useRouter()
 
-  // Load user from localStorage on mount
+  // Check authentication status on mount
   useEffect(() => {
-    const storedUser = localStorage.getItem("auth_user")
-    const storedToken = localStorage.getItem("auth_token")
-
-    if (storedUser && storedToken) {
-      setUser(JSON.parse(storedUser))
-      setAccessToken(storedToken)
+    const checkAuthStatus = async () => {
+      try {
+        const response = await fetch('/api/auth/me')
+        if (response.ok) {
+          const data = await response.json()
+          setUser(data.user)
+          // Note: We don't store the token locally since it's in httpOnly cookie
+        }
+      } catch (error) {
+        console.error('Auth check failed:', error)
+      } finally {
+        setIsLoading(false)
+      }
     }
-    setIsLoading(false)
+
+    checkAuthStatus()
   }, [])
 
   const getAccessToken = async (): Promise<string> => {
