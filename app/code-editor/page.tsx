@@ -9,14 +9,29 @@ import { useAuth } from "@/lib/auth-context"
 import { LanguageSelector } from "@/components/codetutor/language-selector"
 import { OutputPanelTabs } from "@/components/codetutor/output-panel-tabs"
 import { DebuggerView } from "@/components/codetutor/debugger-view"
-import { MonacoEditor } from "@/components/codetutor/monaco-editor"
+import dynamic from "next/dynamic"
+
+const MonacoEditor = dynamic(() => import("@/components/codetutor/monaco-editor").then(mod => ({ default: mod.MonacoEditor })), {
+  ssr: false,
+  loading: () => (
+    <div className="flex h-full items-center justify-center bg-background border border-pop rounded">
+      <div className="flex flex-col items-center gap-3">
+        <div className="w-8 h-8 border-2 border-pop border-t-transparent rounded-full animate-spin" />
+        <p className="text-sm text-foreground/60">Loading Monaco Editor...</p>
+      </div>
+    </div>
+  )
+})
 import type { SupportedLanguage } from "@/lib/types/codetutor"
 import { LANGUAGE_MAP, LANGUAGE_EXTENSIONS } from "@/lib/constants/language-map"
 import { runCode, type SubmissionResult } from "@/lib/utils/judge0"
-import { Download, Copy, Trash2, Check, Play, Bug, Sparkles, X } from "lucide-react"
+import { Download, Copy, Trash2, Check, Play, Bug, Sparkles, X, Users } from "lucide-react"
 import { useToast } from "@/hooks/use-toast"
 import { Switch } from "@/components/ui/switch"
 import { Label } from "@/components/ui/label"
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog"
+import { Input } from "@/components/ui/input"
+import { Button } from "@/components/ui/button"
 
 const DEFAULT_CODE: Record<SupportedLanguage, string> = {
   javascript: `function findMax(arr) {
@@ -136,11 +151,19 @@ export default function CodeEditorPage() {
   const { user } = useAuth()
   const [currentSnippetId, setCurrentSnippetId] = useState<string | null>(null)
   const [lastSavedCode, setLastSavedCode] = useState<string>("")
+  const [roomId, setRoomId] = useState<string | undefined>(undefined)
+  const [isCollaborateDialogOpen, setIsCollaborateDialogOpen] = useState(false)
+  const [roomInput, setRoomInput] = useState("")
 
   useEffect(() => {
     const loadCode = async () => {
       const urlParams = new URLSearchParams(window.location.search)
       const snippetId = urlParams.get('snippet')
+      const roomParam = urlParams.get('room')
+
+      if (roomParam) {
+        setRoomId(roomParam)
+      }
 
       if (snippetId && user) {
         try {
@@ -746,6 +769,7 @@ export default function CodeEditorPage() {
                   language={language}
                   errorLine={errorLine}
                   onCursorChange={(line, column) => setCursorPosition({ line, column })}
+                  roomId={roomId}
                 />
               </div>
 
@@ -778,23 +802,53 @@ export default function CodeEditorPage() {
                     </>
                   )}
                 </button>
-                <button
-                  onClick={handleDebug}
-                  disabled={isRunning || isAnalyzing}
-                  className="flex-1 px-4 py-2.5 bg-purple-600 text-white rounded hover:bg-purple-700 font-semibold disabled:opacity-50 disabled:cursor-not-allowed transition-all hover:scale-105 active:scale-95 flex items-center justify-center gap-2"
-                >
-                  {isAnalyzing || (isRunning && isDebugMode) ? (
-                    <>
-                      <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
-                      Analyzing...
-                    </>
-                  ) : (
-                    <>
-                      <Bug className="w-4 h-4" />
-                      Debug & Analyze
-                    </>
-                  )}
-                </button>
+                <Dialog open={isCollaborateDialogOpen} onOpenChange={setIsCollaborateDialogOpen}>
+                  <DialogTrigger asChild>
+                    <button
+                      className="flex-1 px-4 py-2.5 bg-green-600 text-white rounded hover:bg-green-700 font-semibold transition-all hover:scale-105 active:scale-95 flex items-center justify-center gap-2"
+                    >
+                      <Users className="w-4 h-4" />
+                      Collaborate
+                    </button>
+                  </DialogTrigger>
+                  <DialogContent>
+                    <DialogHeader>
+                      <DialogTitle>Collaborative Coding Session</DialogTitle>
+                    </DialogHeader>
+                    <div className="space-y-4">
+                      <div>
+                        <label className="text-sm font-medium">Room ID</label>
+                        <Input
+                          value={roomInput}
+                          onChange={(e) => setRoomInput(e.target.value)}
+                          placeholder="Enter room ID to join"
+                        />
+                      </div>
+                      <div className="flex gap-2">
+                        <Button
+                          onClick={() => {
+                            const newRoomId = Math.random().toString(36).substring(2, 15)
+                            window.location.href = `?room=${newRoomId}`
+                          }}
+                          className="flex-1"
+                        >
+                          Create New Room
+                        </Button>
+                        <Button
+                          onClick={() => {
+                            if (roomInput.trim()) {
+                              window.location.href = `?room=${roomInput.trim()}`
+                            }
+                          }}
+                          disabled={!roomInput.trim()}
+                          className="flex-1"
+                        >
+                          Join Room
+                        </Button>
+                      </div>
+                    </div>
+                  </DialogContent>
+                </Dialog>
               </div>
 
               <div className="flex gap-2">
