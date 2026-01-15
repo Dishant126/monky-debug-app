@@ -8,6 +8,7 @@ import * as Y from "yjs";
 import { MonacoBinding } from "y-monaco";
 import { WebsocketProvider } from "y-websocket";
 import Peer from "peerjs";
+import { getWebSocketUrl, getVoiceWebSocketUrl } from "@/lib/ws-config";
 
 interface MonacoEditorProps {
   value: string;
@@ -35,8 +36,11 @@ export function MonacoEditor({
   errorLine,
   onCursorChange,
   roomId,
-  wsUrl = "ws://localhost:8080",
+  wsUrl,
 }: MonacoEditorProps) {
+  // Use automatic URL detection if not provided
+  const baseWsUrl = wsUrl || getWebSocketUrl();
+  const voiceWsUrl = getVoiceWebSocketUrl();
   const editorRef = useRef<any>(null);
   const decorationsRef = useRef<string[]>([]);
   const ydocRef = useRef<Y.Doc | null>(null);
@@ -123,7 +127,9 @@ export function MonacoEditor({
     const ydoc = new Y.Doc();
     ydocRef.current = ydoc;
 
-    const provider = new WebsocketProvider(wsUrl, roomId, ydoc, {
+    // y-websocket adds the roomId to the URL, so we pass the base URL with /yjs
+    // Result: ws://localhost:8080/yjs/roomId or wss://domain/yjs/roomId
+    const provider = new WebsocketProvider(baseWsUrl, roomId, ydoc, {
       connect: true,
     });
     providerRef.current = provider;
@@ -182,7 +188,7 @@ export function MonacoEditor({
 
   // Voice call setup with PeerJS
   useEffect(() => {
-    if (roomId && wsUrl) {
+    if (roomId && baseWsUrl) {
       console.log("Initializing PeerJS for room:", roomId);
 
       // Generate a simple 2-digit ID
@@ -190,9 +196,8 @@ export function MonacoEditor({
       const peerId = `${roomId}-${twoDigitId}`;
 
       // Create WebSocket connection FIRST for peer signaling (port 8081)
-      const voiceWsUrl = wsUrl.replace(":8080", ":8081");
       console.log("🔗 Creating voice WebSocket:");
-      console.log("   wsUrl input:", wsUrl);
+      console.log("   wsUrl input:", baseWsUrl);
       console.log("   voiceWsUrl output:", voiceWsUrl);
       console.log("   URL contains 8081?", voiceWsUrl.includes("8081"));
 
@@ -384,7 +389,7 @@ export function MonacoEditor({
         setIsMuted(false);
       };
     }
-  }, [roomId, wsUrl]);
+  }, [roomId, baseWsUrl]);
 
   const toggleMute = () => {
     if (!localStreamRef.current) {

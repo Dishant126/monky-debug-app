@@ -51,23 +51,93 @@ NEXT_PUBLIC_AUTH0_AUDIENCE=https://monky-api
 RAPIDAPI_KEY=your-rapidapi-key
 \`\`\`
 
-### 4. Vercel Deployment
+### 4. WebSocket Server Setup (for Collaborative Features)
+
+The application supports real-time collaborative code editing and voice chat. These features require a WebSocket server.
+
+#### Development (Local)
+
+WebSocket servers run automatically on `localhost`:
+- **Port 8080**: Yjs document sync (collaborative editing)
+- **Port 8081**: Voice signaling (peer discovery)
+
+To run locally with WebSocket support:
+```bash
+npm run dev
+```
+
+This runs both the Next.js dev server and WebSocket servers concurrently.
+
+#### Production Deployment
+
+For production (Vercel, etc.), you need to deploy a separate WebSocket server:
+
+**Option 1: Deploy to Railway (Recommended)**
+
+1. Create a Railway account at https://railway.app
+2. Create a new project and select "Deploy from GitHub"
+3. Create a `Procfile` in your repo:
+   ```
+   web: node websocket-server.js
+   ```
+4. Set the following Railway environment variables:
+   ```
+   PORT=8080
+   ```
+5. Get your Railway deployment URL (e.g., `your-app.railway.app`)
+6. In your Vercel project settings, add:
+   ```
+   NEXT_PUBLIC_WS_URL=wss://your-app.railway.app
+   ```
+
+**Option 2: Deploy to Heroku**
+
+1. Create a Heroku account at https://www.heroku.com
+2. Install Heroku CLI: `npm install -g heroku`
+3. Login: `heroku login`
+4. Create app: `heroku create your-app-name`
+5. Deploy:
+   ```bash
+   git push heroku main
+   ```
+6. Set PORT: `heroku config:set PORT=8080`
+7. Get your Heroku URL and add to Vercel:
+   ```
+   NEXT_PUBLIC_WS_URL=wss://your-app.herokuapp.com
+   ```
+
+**Vercel Environment Setup:**
+
+1. Go to your Vercel project settings
+2. Navigate to "Environment Variables"
+3. Add: `NEXT_PUBLIC_WS_URL=wss://your-websocket-server.railway.app` (use your actual server URL)
+4. Redeploy
+
+### 5. Vercel Deployment
 
 When deploying to Vercel:
 
 1. Go to your Vercel project settings
 2. Navigate to "Environment Variables"
 3. Add all the environment variables from your `.env.local` file
-4. Redeploy your application
+4. Add `NEXT_PUBLIC_WS_URL` pointing to your WebSocket server (see WebSocket Server Setup above)
+5. Redeploy your application
 
 ## Testing
 
 1. Run `npm install` to install dependencies (mongoose and jose are already added)
-2. Run `npm run dev` to start the development server
+2. Run `npm run dev` to start the development server with WebSocket support
 3. Navigate to http://localhost:3000
 4. Try signing up and logging in
 5. Test saving code snippets from the Code Editor
 6. Test the Debug History feature
+7. Test collaborative editing:
+   - Open the same room URL in multiple browser windows
+   - Type code in one window - it should appear in the other
+8. Test voice chat:
+   - Open two browser windows in the same room
+   - Click the microphone button to start voice call
+   - Speak into your microphone - audio should transmit to the other window
 
 ## Features Implemented
 
@@ -79,6 +149,9 @@ When deploying to Vercel:
 - ✅ Debug history tracking
 - ✅ Activity logging
 - ✅ Chat repositioned to bottom-right corner
+- ✅ Real-time collaborative code editing (Yjs + y-websocket)
+- ✅ Voice calling with PeerJS and WebRTC
+- ✅ Automatic peer discovery in collaborative sessions
 
 ## Notes
 
@@ -86,3 +159,6 @@ When deploying to Vercel:
 - Full Auth0 integration requires environment variables to be set
 - All API routes are protected and require authentication tokens
 - MongoDB models will be created automatically on first connection
+- **Collaborative features (editing + voice) require a WebSocket server**
+  - Locally: Runs automatically via `npm run dev`
+  - Production: Must be deployed separately to Railway/Heroku/AWS and configured via `NEXT_PUBLIC_WS_URL`
